@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letter Heist — a word game</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{background:#F7F3E8;color:#202735;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+header{text-align:center}
+h1{margin:8px 0 0;font-size:34px;letter-spacing:1px}
+.tag{margin:2px 0 12px;font-style:italic;color:#687383}
+.hud{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:8px 0 16px}
+.hud span{background:#FFFFFF;border:2px solid #687383;border-radius:8px;padding:6px 12px;min-height:44px;display:inline-flex;align-items:center}
+button{min-height:44px;min-width:44px;padding:10px 18px;font-size:17px;border-radius:10px;border:2px solid #687383;background:#FFFFFF;color:#202735;cursor:pointer}
+button:hover{border-color:#6941C6}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:#6941C6;border-color:#6941C6;color:#FFFFFF;font-weight:700}
+.btn-primary:hover{background:#5a35ad}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.actions button{flex:1}
+section.card{background:#FFFFFF;border:2px solid #687383;border-radius:12px;padding:18px;margin:12px 0}
+h2{margin-top:0}
+.tiles{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tile{background:#FFFFFF;border:2px solid #687383;border-radius:8px;min-width:42px;height:48px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+.steal-row,.echo-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.gives{font-size:20px;font-weight:700}
+input[type=text].letter-input{width:52px;min-width:52px;flex:0 0 auto;height:52px;text-align:center;font-size:26px;font-weight:700;text-transform:uppercase;border:2px solid #6941C6;border-radius:8px;background:#FFFFFF;color:#202735}
+.field{display:block;margin:12px 0}
+.field-label{display:block;font-weight:700;margin-bottom:4px}
+input[type=text]{width:100%;min-height:44px;font-size:20px;text-transform:uppercase;padding:8px 12px;border:2px solid #687383;border-radius:8px;background:#FFFFFF;color:#202735}
+input[type=text]:focus{outline:3px solid #6941C6;outline-offset:1px}
+.prompt{font-size:17px}
+.feedback{margin-top:14px;padding:12px;border-radius:8px;font-weight:600;min-height:20px}
+.feedback.ok{background:#e6f4ea;color:#176447}
+.feedback.error{background:#fdecea;color:#B42318}
+.feedback.hint{background:#FFE4A3;color:#202735}
+.hint-text{margin-top:12px;padding:12px;background:#FFE4A3;border-radius:8px;font-weight:600}
+.res-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #687383}
+.res-row:last-child{border-bottom:none}
+.res-points{font-weight:700;white-space:nowrap}
+.big-score{font-size:44px;font-weight:800;text-align:center;margin:8px 0}
+footer{text-align:center;color:#687383;font-size:14px;margin:24px 0 8px}
+ul{padding-left:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Letter Heist</h1>
+<p class="tag">One stolen letter. Two new words.</p>
+<div class="hud">
+<span>Score <b id="hud-score">&nbsp;0</b></span>
+<span>Streak <b id="hud-streak">&nbsp;0</b></span>
+<span id="hud-progress">Not started</span>
+<button id="btn-help" type="button">Help</button>
+</div>
+</header>
+
+<section id="help-panel" class="card" hidden>
+<h2>How to play</h2>
+<p>No timer, no lives, no setup, no network. Wrong guesses are free — the game tells you exactly what is wrong. Every puzzle has a Hint (once per puzzle) and a Skip.</p>
+<ul>
+<li><b>Job 1 · The Steal.</b> Steal exactly one letter from the donor word, give it to the recipient, rearrange both. Use every letter once.</li>
+<li><b>Job 2 · The Seam.</b> Split the ribbon into two real words. You may flip ONE side, never both.</li>
+<li><b>Job 3 · The Echo.</b> Overlap the two fragments so they spell one real word.</li>
+<li><b>Job 4 · The Shrink.</b> Drop one letter at a time, rearranging what's left into a real word each step, until three letters remain.</li>
+</ul>
+<p><b>Scoring.</b> Jobs 1–3 pay 10 points per answer letter plus 30 per puzzle. The Shrink pays 25 points per rung plus 30 per puzzle. Streak (unaided solves only): 1st in a row +0, 2nd +10, 3rd and later +20. A hinted solve pays exactly 50 points and resets the streak. A skip pays 0 and resets the streak. Base total 1440; a perfect run is 1650; all-hinted is 600.</p>
+<p>A word the game's list of 793 common English words does not hold is rejected with “Not in this game's word list.” Any answer the list accepts counts — never only the prepared one.</p>
+<button id="btn-example" type="button">Show example</button>
+<div id="example-text" hidden>
+<p><b>Steal</b> — PLANE gives E to STAR: PLAN and STARE.</p>
+<p><b>Seam</b> — STARPART → STAR + PART.</p>
+<p><b>Echo</b> — STAR + ART → START (they overlap on AR).</p>
+<p><b>Shrink</b> — PLANETS → PLANET → PLANT → PLAN → PAN.</p>
+</div>
+<p><button id="btn-help-close" type="button">Close help</button></p>
+</section>
+
+<main>
+<section id="screen-start" class="card">
+<h2>Four jobs. Twelve puzzles. One crew.</h2>
+<p>You are the crew's word thief. Steal letters, split ribbons, echo fragments, and shrink long words down to three letters — twelve puzzles across four jobs, plus one unscored tutorial on your first run.</p>
+<ul>
+<li><b>Job 1 · The Steal</b> — 3 puzzles</li>
+<li><b>Job 2 · The Seam</b> — 3 puzzles</li>
+<li><b>Job 3 · The Echo</b> — 3 puzzles</li>
+<li><b>Job 4 · The Shrink</b> — 3 puzzles</li>
+</ul>
+<p>Open the page and play. Nothing to install, nothing to sign up for.</p>
+<button id="btn-start" type="button" class="btn-primary">Start the heist</button>
+</section>
+
+<section id="screen-play" class="card" hidden>
+<h2 id="play-job">Job 1 · THE STEAL</h2>
+<p id="play-blurb" class="prompt"></p>
+<div id="play-inputs"></div>
+<div id="play-hint-text" class="hint-text" hidden></div>
+<div id="play-feedback" class="feedback"></div>
+<div class="actions">
+<button id="btn-submit" type="button" class="btn-primary">Submit</button>
+<button id="btn-hint" type="button">Hint</button>
+<button id="btn-skip" type="button">Skip</button>
+</div>
+<div class="actions">
+<button id="btn-next" type="button" class="btn-primary" hidden>Next puzzle</button>
+</div>
+</section>
+
+<section id="screen-results" class="card" hidden>
+<h2>The loot</h2>
+<div class="big-score"><span id="res-score">0</span> points</div>
+<p id="res-perfect" hidden><b>Perfect run!</b> Every puzzle solved unaided.</p>
+<p id="res-summary"></p>
+<ul id="res-breakdown"></ul>
+<p>Run key: <b id="res-runkey"></b></p>
+<button id="btn-again" type="button" class="btn-primary">Play again</button>
+<p>Play Again replays with the three puzzles inside each job shuffled.</p>
+</section>
+</main>
+<footer>Letter Heist — a single self-contained page. No network, no timer, no lives.</footer>
+</div>
+<script>
+"use strict";
+
+/* Word list: 793 common English words, 3-9 letters, composed fresh.
+   Every puzzle word in the game is in this list. */
+const WORDS = [
+"PEAR","CAT","PEA","CART","PAINT","CAR","PAIN","PLANET","STAR","PLANT",
+"STARE","PLANE","SUNSHINE","SUN","SHINE","WATER","MELON","CANDLE","LIGHT","BALL",
+"LOON","BALLOON","SHADOW","OWED","SHADOWED","BUTTER","BUTTERFLY","PLANETS","PLANES","PLAN",
+"PAN","TEACHER","CREATE","CRATE","CARE","RELATED","DEALER","ELDER","DEER","RED",
+"PART","ART","START",
+"ABLE","ABOUT","ABOVE","ACT","ADD","AFTER","AGAIN","AGE","AGO","AIR",
+"ALL","ALSO","ALWAYS","AMONG","ANIMAL","ANSWER","ANY","APPLE","AREA","ARM",
+"AROUND","ARRIVE","ASK","BACK","BAD","BAG","BAKER","BANANA","BAND","BANK",
+"BAR","BARN","BASE","BASKET","BATH","BEACH","BEAR","BEARD","BEAUTY","BECOME",
+"BED","BEE","BEEF","BEFORE","BEGIN","BEHIND","BELIEVE","BELL","BELONG","BELOW",
+"BENCH","BEND","BERRY","BEST","BETTER","BETWEEN","BIG","BILL","BIRD","BIRTH",
+"BITE","BLACK","BLADE","BLAME","BLANK","BLEND","BLIND","BLOCK","BLOOD","BLOW",
+"BLUE","BOARD","BOAT","BODY","BOIL","BOLD","BOLT","BOND","BONE","BOOK",
+"BOOST","BOOT","BORDER","BORN","BORROW","BOSS","BOTH","BOTTLE","BOTTOM","BOUGHT",
+"BOWL","BOX","BOY","BRAIN","BRANCH","BRAVE","BREAD","BREAK","BREATH","BRIDGE",
+"BRIGHT","BRING","BROAD","BROKE","BROOK","BROOM","BROTHER","BROWN","BRUSH","BUBBLE",
+"BUCKET","BUILD","BULB","BUNCH","BURN","BURST","BUSH","BUSY","BUYER","BUZZ",
+"CABLE","CAGE","CAKE","CALL","CALM","CAMP","CANAL","CANDY","CAP","CAPITAL",
+"CAPTAIN","CARD","CAREER","CARRY","CASE","CASH","CAST","CATCH","CATTLE","CAUSE",
+"CEILING","CELL","CENT","CENTER","CHAIN","CHAIR","CHALK","CHANCE","CHANGE","CHANNEL",
+"CHARGE","CHARM","CHART","CHASE","CHEAP","CHECK","CHEESE","CHEST","CHICKEN","CHIEF",
+"CHILD","CHILL","CHIN","CHIP","CHOICE","CHOOSE","CHURCH","CIRCLE","CITIZEN","CITY",
+"CLAIM","CLASS","CLEAN","CLEAR","CLERK","CLEVER","CLICK","CLIMB","CLOCK","CLOSE",
+"CLOTH","CLOUD","CLUB","CLUE","COACH","COAL","COAST","COAT","CODE","COFFEE",
+"COIN","COLD","COLLAR","COLLECT","COLLEGE","COLONY","COLOR","COLUMN","COMB","COME",
+"COMFORT","COMIC","COMMAND","COMMENT","COMMON","COMPANY","COMPARE","COMPETE","COMPLETE","COMPLEX",
+"CONCERN","CONCERT","CONDITION","CONFIRM","CONNECT","CONSIDER","CONTAIN","CONTENT","CONTEST","COOK",
+"COOL","COPY","CORN","CORNER","CORRECT","COST","COTTON","COUCH","COUGH","COULD",
+"COUNT","COUNTRY","COUNTY","COUPLE","COURAGE","COURSE","COURT","COUSIN","COVER","COW",
+"CRACK","CRAFT","CRASH","CREAM","CREW","CRIME","CRISIS","CRITIC","CROP","CROSS",
+"CROWD","CROWN","CRY","CUP","CURE","CURIOUS","CURRENT","CURTAIN","CURVE","CUSTOM",
+"CUT","CYCLE","DAILY","DAMAGE","DANCE","DANGER","DARK","DATA","DATE","DAUGHTER",
+"DAWN","DAY","DEAD","DEAL","DEAR","DEATH","DEBATE","DEBT","DECADE","DECIDE",
+"DECK","DECORATE","DEED","DEEP","DEFEAT","DEFEND","DEGREE","DELAY","DELIVER","DEMAND",
+"DENSE","DENTIST","DENY","DEPART","DEPEND","DEPOSIT","DESCRIBE","DESERT","DESIGN","DESK",
+"DESPITE","DETAIL","DETECT","DEVELOP","DEVICE","DEVOTE","DIAGRAM","DIAL","DIAMOND","DIARY",
+"DIE","DIET","DIFFER","DIFFICULT","DIG","DILEMMA","DINNER","DIRECT","DIRT","DIRTY",
+"DISCOVER","DISCUSS","DISEASE","DISH","DISMISS","DISPLAY","DISTANCE","DISTINCT","DITCH","DIVE",
+"DIVIDE","DOCTOR","DOCUMENT","DOG","DOLL","DOLLAR","DOOR","DOUBLE","DOUBT","DOWN",
+"DOZEN","DRAG","DRAMA","DRAW","DREAM","DRESS","DRIFT","DRILL","DRINK","DRIVE",
+"DRIVER","DROP","DRUM","DRY","DUCK","DUE","DULL","DUMP","DUST","DUTY",
+"EACH","EAGER","EAGLE","EAR","EARLY","EARN","EARTH","EASE","EAST","EASY",
+"EAT","ECHO","EDGE","EDIT","EDUCATE","EFFECT","EFFORT","EGG","EIGHT","EITHER",
+"ELBOW","ELDERLY","ELECT","ELEPHANT","ELSE","EMAIL","EMBRACE","EMERGE","EMOTION","EMPLOY",
+"EMPTY","ENABLE","ENCOUNTER","END","ENEMY","ENERGY","ENGAGE","ENGINE","ENJOY","ENOUGH",
+"ENSURE","ENTER","ENTIRE","ENTRY","ENVELOPE","EPISODE","EQUAL","EQUIP","ERASE","ERROR",
+"ESCAPE","ESSAY","ESTATE","ESTIMATE","EVEN","EVENING","EVENT","EVERY","EVIDENCE","EVIL",
+"EXACT","EXAM","EXAMPLE","EXCEED","EXCEPT","EXCHANGE","EXCITE","EXCUSE","EXECUTIVE","EXERCISE",
+"EXHAUST","EXIST","EXIT","EXPAND","EXPECT","EXPENSE","EXPERT","EXPLAIN","EXPLORE","EXPORT",
+"EXPOSE","EXPRESS","EXTEND","EXTRA","EYE","FABRIC","FACE","FACT","FACTOR","FAIL",
+"FAINT","FAIR","FAITH","FALL","FALSE","FAME","FAMILY","FAMOUS","FAN","FANCY",
+"FAR","FARM","FASHION","FAST","FAT","FATE","FATHER","FAULT","FAVOR","FEAR",
+"FEATHER","FEATURE","FENDER","FEDERAL","FEE","FEED","FEEL","FELLOW","FENCE","FERRY",
+"FEVER","FEW","FIELD","FIERCE","FIFTEEN","FIGHT","FIGURE","FILE","FILL","FILM",
+"FINAL","FINANCE","FIND","FINE","FINGER","FINISH","FIRE","FIRM","FIRST","FISH",
+"FIT","FIX","FLAG","FLAME","FLASH","FLAT","FLAVOR","FLEET","FLESH","FLEX",
+"FLIGHT","FLOAT","FLOOD","FLOOR","FLOUR","FLOW","FLUENT","FLUID","FLY","FOCUS",
+"FOLD","FOLK","FOLLOW","FOND","FOOD","FOOL","FOOT","FOR","FORCE","FOREST",
+"FORGET","FORK","FORM","FORTUNE","FORUM","FORWARD","FOUND","FRAME","FREE","FREEDOM",
+"FREEZE","FREQUENT","FRESH","FRIEND","FROG","FROM","FRONT","FROST","FRUIT","FUEL",
+"FULL","FUN","FUNCTION","FUND","FUNNY","FURNITURE","FURTHER","FUTURE","GAIN","GALAXY",
+"GALLERY","GAME","GAP","GARAGE","GARDEN","GARLIC","GAS","GATE","GATHER","GAVE",
+"GEAR","GENDER","GENERAL","GENEROUS","GENIUS","GENTLE","GENTLEMAN","GEOGRAPHY","GIGGLE","GESTURE",
+"GET","GHOST","GIANT","GIFT","GIRL","GIVE","GLAD","GLANCE","GLASS","GLEAM",
+"GLIDE","GLOBAL","GLORY","GLOVE","GOAL","GOAT","GOWN","GOLD","GOLF","GOOD",
+"GRAB","GRACE","GRADE","GRADUAL","GRAIN","GRAND","GRANT","GRAPE","GRAPH","GRASP",
+"GRASS","GRATEFUL","GRAVE","GRAY","GREAT","GREEDY","GREEN","GREET","GRIEF","GRIN",
+"GRIND","GRIP","GROCERY","GROUND","GROUP","GROW","GROWTH","GUARD","GUESS","GUEST",
+"GUIDE","GUILTY","GUITAR","GUN","HABIT","HAIR","HALF","HALL","HAND","HANDLE",
+"HANDSOME","HANG","HAPPEN","HAPPY","HARD","HARM","HAT","HATE","HAVE","HEAD",
+"HEAL","HEALTH","HEAR","HEART","HEAT","HEAVEN","HEAVY","HEIGHT","HELD","HELMET",
+"HELLO","HELP","HEN","HERB","HERE","HERO","HIDE","HIGH","HIGHWAY","HILL",
+"HINT","HIP","HIRE","HISTORY","HIT","HOBBY","HOLD","HOLE","HOLIDAY","HOLLOW",
+"HOLY","HOME","HONEST","HONEY","HONOR","HOOK","HOPE","HORIZON","HORN","HORSE",
+"HOSPITAL","HOST","HOT","HOTEL","HOUR","HOUSE","HOWEVER","HUGE","HUMAN","HUMOR",
+"HUNGER","HUNT","HURRY","HURT","HUSBAND","ICE","ICON","IDEA","IDENTIFY","IDENTITY",
+"IGNORE","IMAGE","IMAGINE","IMMEDIATE","IMPACT","IMPLY","IMPORT","IMPORTANT","IMPOSE","IMPRESS",
+"IMPROVE","INCH","INCIDENT","INCLUDE","INCOME","INCREASE","INDEX","INDICATE","INDOOR","INDUSTRY",
+"INFANT","INFLATION","INFLUENCE","INFORM","INITIAL","INJURY","INNER","INNOCENT","INPUT","INSECT",
+"INSIDE","INSIGHT","INSIST","INSPECT","INSPIRE","INSTALL","INSTANCE","INSTEAD","INTENSE","INSULT"
+];
+const WORD_SET = new Set(WORDS);
+
+/* ---------- helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag, text, cls){
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function show(node){ node.hidden = false; }
+function hide(node){ node.hidden = true; }
+function upper(s){ return (s || "").toUpperCase().replace(/[^A-Z]/g, ""); }
+function counts(s){
+  const m = {};
+  for (const c of s) m[c] = (m[c] || 0) + 1;
+  return m;
+}
+function removeOne(word, letter){
+  const i = word.indexOf(letter);
+  if (i < 0) return null;
+  return word.slice(0, i) + word.slice(i + 1);
+}
+function diffLetters(have, want){
+  const mh = counts(have), mw = counts(want);
+  const extra = [], missing = [];
+  for (const k in mw){ const d = mw[k] - (mh[k] || 0); for (let i = 0; i < d; i++) extra.push(k); }
+  for (const k in mh){ const d = mh[k] - (mw[k] || 0); for (let i = 0; i < d; i++) missing.push(k); }
+  return { extra: extra, missing: missing };
+}
+function rev(s){ return s.split("").reverse().join(""); }
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rand){
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(rand() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+/* ---------- puzzle data ---------- */
+const TUTORIAL = { kind: "steal", donor: "PLANE", recipient: "STAR", letter: "E", newDonor: "PLAN", newRecipient: "STARE" };
+const JOBS = [
+  { name: "THE STEAL", blurb: "Steal exactly one letter from the donor word, give it to the recipient, rearrange both. Use every letter once.", kind: "steal", puzzles: [
+    { donor: "PEAR", recipient: "CAT", letter: "R", newDonor: "PEA", newRecipient: "CART" },
+    { donor: "PAINT", recipient: "CAR", letter: "T", newDonor: "PAIN", newRecipient: "CART" },
+    { donor: "PLANET", recipient: "STAR", letter: "E", newDonor: "PLANT", newRecipient: "STARE" }
+  ]},
+  { name: "THE SEAM", blurb: "Split the ribbon into two real words. You may flip ONE side, never both.", kind: "seam", puzzles: [
+    { ribbon: "SUNSHINE", a: "SUN", b: "SHINE", flip: "none" },
+    { ribbon: "RETAWMELON", a: "WATER", b: "MELON", flip: "left" },
+    { ribbon: "CANDLETHGIL", a: "CANDLE", b: "LIGHT", flip: "right" }
+  ]},
+  { name: "THE ECHO", blurb: "Overlap the two fragments so they spell one real word.", kind: "echo", puzzles: [
+    { a: "BALL", b: "LOON", word: "BALLOON" },
+    { a: "SHADOW", b: "OWED", word: "SHADOWED" },
+    { a: "BUTTER", b: "TERFLY", word: "BUTTERFLY" }
+  ]},
+  { name: "THE SHRINK", blurb: "Drop one letter at a time, rearranging what's left into a real word each step, until three letters remain.", kind: "shrink", puzzles: [
+    { start: "PLANETS", rungs: ["PLANES", "PLANE", "PLAN", "PAN"] },
+    { start: "TEACHER", rungs: ["CREATE", "CRATE", "CARE", "CAR"] },
+    { start: "RELATED", rungs: ["DEALER", "ELDER", "DEER", "RED"] }
+  ]}
+];
+
+/* ---------- scoring ---------- */
+function answerLetters(jobIdx, p){
+  if (jobIdx === 0) return p.newDonor.length + p.newRecipient.length;
+  if (jobIdx === 1) return p.a.length + p.b.length;
+  if (jobIdx === 2) return p.word.length;
+  return 0;
+}
+function basePoints(jobIdx, p){
+  if (jobIdx === 3) return 25 * p.rungs.length + 30;
+  return 10 * answerLetters(jobIdx, p) + 30;
+}
+
+/* ---------- run state ---------- */
+let runKey = 111;
+try {
+  const saved = parseInt(window.localStorage.getItem("letterHeistRunKey") || "", 10);
+  if (saved >= 111) runKey = saved;
+} catch (e) { /* storage unavailable: stay on 111 */ }
+let S = null;
+
+function buildOrder(key){
+  const order = [];
+  JOBS.forEach(function(job, ji){
+    let idxs = job.puzzles.map(function(_, i){ return i; });
+    if (key !== 111) idxs = shuffle(idxs, mulberry32(key * 31 + ji * 7 + 13));
+    idxs.forEach(function(pi){ order.push({ job: ji, idx: pi }); });
+  });
+  return order;
+}
+function startRun(key, withTutorial){
+  S = { key: key, order: buildOrder(key), pos: 0, score: 0, streak: 0,
+        hints: 0, skips: 0, solved: 0, results: [], hinted: false,
+        shrinkStep: 0, current: null, currentJob: 0, mode: "play" };
+  $("hud-score").textContent = "0";
+  $("hud-streak").textContent = "0";
+  hide($("screen-start")); hide($("screen-results"));
+  if (withTutorial) showTutorial(); else showNextPuzzle();
+}
+function showTutorial(){
+  S.mode = "tutorial";
+  S.current = TUTORIAL;
+  S.currentJob = 0;
+  S.hinted = false; S.shrinkStep = 0;
+  renderPuzzle();
+  hide($("screen-start")); hide($("screen-results")); show($("screen-play"));
+  $("hud-progress").textContent = "Tutorial";
+}
+function showNextPuzzle(){
+  if (S.pos >= S.order.length){ showResults(); return; }
+  S.mode = "play";
+  const o = S.order[S.pos];
+  S.current = JOBS[o.job].puzzles[o.idx];
+  S.currentJob = o.job;
+  S.hinted = false; S.shrinkStep = 0;
+  renderPuzzle();
+  hide($("screen-start")); hide($("screen-results")); show($("screen-play"));
+  $("hud-progress").textContent = "Puzzle " + (S.pos + 1) + " of 12";
+}
+
+/* ---------- rendering ---------- */
+function tiles(word){
+  const d = el("div", null, "tiles");
+  for (const c of word) d.appendChild(el("span", c, "tile"));
+  return d;
+}
+function labeledInput(id, label){
+  const w = el("label", null, "field");
+  w.appendChild(el("span", label, "field-label"));
+  const inp = document.createElement("input");
+  inp.type = "text"; inp.id = id; inp.autocomplete = "off"; inp.spellcheck = false;
+  w.appendChild(inp);
+  return w;
+}
+function setFeedback(msg, kind){
+  const f = $("play-feedback");
+  f.textContent = msg;
+  f.className = "feedback" + (kind ? " " + kind : "");
+}
+function renderPuzzle(){
+  const p = S.current;
+  const jobIdx = S.currentJob;
+  const job = JOBS[jobIdx];
+  $("play-job").textContent = (S.mode === "tutorial" ? "Tutorial · " : "Job " + (jobIdx + 1) + " · ") + job.name;
+  $("play-blurb").textContent = job.blurb;
+  const area = $("play-inputs");
+  area.innerHTML = "";
+  setFeedback("", "");
+  const ht = $("play-hint-text");
+  ht.textContent = ""; hide(ht);
+  hide($("btn-next"));
+  $("btn-submit").disabled = false;
+  const hintBtn = $("btn-hint"), skipBtn = $("btn-skip");
+  if (S.mode === "tutorial"){ hide(hintBtn); hide(skipBtn); }
+  else { show(hintBtn); show(skipBtn); }
+  hintBtn.disabled = S.hinted;
+  skipBtn.disabled = false;
+  if (job.kind === "steal") renderSteal(area, p);
+  else if (job.kind === "seam") renderSeam(area, p);
+  else if (job.kind === "echo") renderEcho(area, p);
+  else renderShrink(area, p);
+}
+function renderSteal(area, p){
+  const row = el("div", null, "steal-row");
+  row.appendChild(tiles(p.donor));
+  row.appendChild(el("span", "gives", "gives"));
+  const letterInput = document.createElement("input");
+  letterInput.type = "text"; letterInput.id = "in-letter"; letterInput.maxLength = 1;
+  letterInput.placeholder = "?"; letterInput.className = "letter-input";
+  letterInput.setAttribute("aria-label", "Stolen letter"); letterInput.autocomplete = "off";
+  row.appendChild(letterInput);
+  row.appendChild(el("span", "to", "gives"));
+  row.appendChild(tiles(p.recipient));
+  area.appendChild(row);
+  area.appendChild(el("p", p.donor + " gives one letter to " + p.recipient + ". Rearrange both words — use every letter once.", "prompt"));
+  area.appendChild(labeledInput("in-new-donor", "New word from " + p.donor));
+  area.appendChild(labeledInput("in-new-recipient", "New word from " + p.recipient));
+  if (S.hinted) fillStealHint(p);
+}
+function fillStealHint(p){
+  const li = $("in-letter"); if (li) li.value = p.letter;
+  const d = $("in-new-donor"); if (d) d.value = p.newDonor;
+  const r = $("in-new-recipient"); if (r) r.value = p.newRecipient;
+}
+function renderSeam(area, p){
+  area.appendChild(tiles(p.ribbon));
+  area.appendChild(el("p", "Split the ribbon into two real words. You may flip ONE side, never both.", "prompt"));
+  area.appendChild(labeledInput("in-word-a", "First word"));
+  area.appendChild(labeledInput("in-word-b", "Second word"));
+  if (S.hinted){ $("in-word-a").value = p.a; $("in-word-b").value = p.b; }
+}
+function renderEcho(area, p){
+  const row = el("div", null, "echo-row");
+  row.appendChild(tiles(p.a));
+  row.appendChild(el("span", "+", "gives"));
+  row.appendChild(tiles(p.b));
+  area.appendChild(row);
+  area.appendChild(el("p", "Overlap the two fragments so they spell one real word.", "prompt"));
+  area.appendChild(labeledInput("in-merged", "The merged word"));
+  if (S.hinted){ $("in-merged").value = p.word; }
+}
+function renderShrink(area, p){
+  const cur = S.shrinkStep === 0 ? p.start : p.rungs[S.shrinkStep - 1];
+  area.appendChild(el("p", "Start word:", "prompt"));
+  area.appendChild(tiles(p.start));
+  if (S.shrinkStep > 0){
+    area.appendChild(el("p", "Now:", "prompt"));
+    area.appendChild(tiles(cur));
+  }
+  area.appendChild(el("p", "Rung " + (S.shrinkStep + 1) + " of " + p.rungs.length + " — drop exactly one letter and rearrange what's left into a real word.", "prompt"));
+  area.appendChild(labeledInput("in-rung", "Next word (" + (cur.length - 1) + " letters)"));
+  if (S.hinted){ $("in-rung").value = p.rungs[S.shrinkStep]; }
+}
+
+/* ---------- validation ---------- */
+function checkSteal(p){
+  const letter = upper($("in-letter").value);
+  const nd = upper($("in-new-donor").value);
+  const nr = upper($("in-new-recipient").value);
+  if (letter.length !== 1) return { ok: false, error: "Type one letter to steal from " + p.donor + "." };
+  if (p.donor.indexOf(letter) < 0) return { ok: false, error: "\"" + letter + "\" is not in " + p.donor + " — pick a letter from the donor word." };
+  if (!nd) return { ok: false, error: "Type the new word made from " + p.donor + "." };
+  if (!nr) return { ok: false, error: "Type the new word made from " + p.recipient + "." };
+  const donorLeft = removeOne(p.donor, letter);
+  const d1 = diffLetters(donorLeft, nd);
+  if (d1.extra.length) return { ok: false, error: "\"" + nd + "\" has an extra letter " + d1.extra[0] + " — it must use exactly the letters of " + p.donor + " without " + letter + "." };
+  if (d1.missing.length) return { ok: false, error: "\"" + nd + "\" is missing letter " + d1.missing[0] + " — it must use exactly the letters of " + p.donor + " without " + letter + "." };
+  const recPlus = p.recipient + letter;
+  const d2 = diffLetters(recPlus, nr);
+  if (d2.extra.length) return { ok: false, error: "\"" + nr + "\" has an extra letter " + d2.extra[0] + " — it must use exactly the letters of " + p.recipient + " plus " + letter + "." };
+  if (d2.missing.length) return { ok: false, error: "\"" + nr + "\" is missing letter " + d2.missing[0] + " — it must use exactly the letters of " + p.recipient + " plus " + letter + "." };
+  if (!WORD_SET.has(nd)) return { ok: false, error: "\"" + nd + "\" is not in this game's word list." };
+  if (!WORD_SET.has(nr)) return { ok: false, error: "\"" + nr + "\" is not in this game's word list." };
+  return { ok: true };
+}
+function checkSeam(p){
+  const a = upper($("in-word-a").value);
+  const b = upper($("in-word-b").value);
+  if (!a) return { ok: false, error: "Type the first word." };
+  if (!b) return { ok: false, error: "Type the second word." };
+  if (!WORD_SET.has(a)) return { ok: false, error: "\"" + a + "\" is not in this game's word list." };
+  if (!WORD_SET.has(b)) return { ok: false, error: "\"" + b + "\" is not in this game's word list." };
+  const pairs = [[a, b], [b, a]];
+  for (const pair of pairs){
+    const x = pair[0], y = pair[1];
+    if (x + y === p.ribbon || rev(x) + y === p.ribbon || x + rev(y) === p.ribbon) return { ok: true };
+  }
+  return { ok: false, error: "\"" + a + " + " + b + "\" does not spell " + p.ribbon + " — the two words must use every letter of the ribbon, and you may flip only ONE side." };
+}
+function checkEcho(p){
+  const w = upper($("in-merged").value);
+  if (!w) return { ok: false, error: "Type the merged word." };
+  if (!WORD_SET.has(w)) return { ok: false, error: "\"" + w + "\" is not in this game's word list." };
+  if (w.indexOf(p.a) !== 0) return { ok: false, error: "\"" + w + "\" does not start with " + p.a + "." };
+  if (w.slice(-p.b.length) !== p.b) return { ok: false, error: "\"" + w + "\" does not end with " + p.b + "." };
+  if (w.length >= p.a.length + p.b.length) return { ok: false, error: "\"" + w + "\" must overlap " + p.b + " by at least one letter." };
+  return { ok: true };
+}
+function checkShrink(p){
+  const cur = S.shrinkStep === 0 ? p.start : p.rungs[S.shrinkStep - 1];
+  const w = upper($("in-rung").value);
+  if (!w) return { ok: false, error: "Type the next word." };
+  if (w.length !== cur.length - 1) return { ok: false, error: "\"" + w + "\" has " + w.length + " letters — drop exactly one letter from " + cur + " (" + cur.length + " letters)." };
+  const d = diffLetters(cur, w);
+  if (d.extra.length) return { ok: false, error: "\"" + w + "\" has an extra letter " + d.extra[0] + " — it must use only letters from " + cur + " minus one." };
+  if (d.missing.length > 1) return { ok: false, error: "\"" + w + "\" is missing letters " + d.missing.join(", ") + " from " + cur + "." };
+  if (!WORD_SET.has(w)) return { ok: false, error: "\"" + w + "\" is not in this game's word list." };
+  const done = S.shrinkStep === p.rungs.length - 1;
+  return { ok: true, done: done, word: w };
+}
+
+/* ---------- actions ---------- */
+function onSubmit(){
+  const job = JOBS[S.currentJob];
+  let res;
+  if (job.kind === "steal") res = checkSteal(S.current);
+  else if (job.kind === "seam") res = checkSeam(S.current);
+  else if (job.kind === "echo") res = checkEcho(S.current);
+  else res = checkShrink(S.current);
+  if (!res.ok){ setFeedback(res.error, "error"); return; }
+  if (job.kind === "shrink" && !res.done){
+    S.shrinkStep++;
+    setFeedback("Good — " + res.word + " works. Keep shrinking.", "ok");
+    renderPuzzle();
+    return;
+  }
+  completePuzzle();
+}
+function onHint(){
+  if (S.hinted || S.mode === "tutorial") return;
+  S.hinted = true;
+  $("btn-hint").disabled = true;
+  const p = S.current;
+  const job = JOBS[S.currentJob];
+  let text = "";
+  if (job.kind === "steal"){
+    text = "Hint: " + p.donor + " gives " + p.letter + " to " + p.recipient + " — " + p.newDonor + " + " + p.newRecipient + ".";
+    fillStealHint(p);
+  } else if (job.kind === "seam"){
+    text = "Hint: " + p.ribbon + " → " + p.a + " + " + p.b + (p.flip === "left" ? " (left side flipped)" : p.flip === "right" ? " (right side flipped)" : "") + ".";
+    $("in-word-a").value = p.a; $("in-word-b").value = p.b;
+  } else if (job.kind === "echo"){
+    text = "Hint: " + p.a + " + " + p.b + " → " + p.word + ".";
+    $("in-merged").value = p.word;
+  } else {
+    text = "Hint: " + p.start + " → " + p.rungs.join(" → ") + ".";
+    const inp = $("in-rung"); if (inp) inp.value = p.rungs[S.shrinkStep];
+  }
+  const ht = $("play-hint-text");
+  ht.textContent = text; show(ht);
+  setFeedback("Hint used — a hinted solve pays exactly 50 points.", "hint");
+}
+function onSkip(){
+  if (S.mode === "tutorial") return;
+  S.streak = 0; S.skips++;
+  const jobIdx = S.currentJob, job = JOBS[jobIdx], p = S.current;
+  S.results.push({ label: "Job " + (jobIdx + 1) + " · " + job.name + " #" + (S.order[S.pos].idx + 1),
+                   gained: 0, hinted: false, skipped: true });
+  setFeedback("Skipped — 0 points, streak reset.", "hint");
+  $("btn-submit").disabled = true;
+  $("btn-hint").disabled = true;
+  $("btn-skip").disabled = true;
+  S.pos++;
+  const nextBtn = $("btn-next");
+  nextBtn.textContent = S.pos >= S.order.length ? "See results" : "Next puzzle";
+  show(nextBtn);
+}
+function completePuzzle(){
+  const jobIdx = S.currentJob, job = JOBS[jobIdx], p = S.current;
+  if (S.mode === "tutorial"){
+    setFeedback("That's the steal — PLAN + STARE. Now the real jobs.", "ok");
+    $("btn-submit").disabled = true;
+    const nextBtn = $("btn-next");
+    nextBtn.textContent = "Continue to Job 1";
+    show(nextBtn);
+    return;
+  }
+  const base = basePoints(jobIdx, p);
+  let gained, note;
+  if (S.hinted){
+    gained = 50; S.streak = 0; S.hints++;
+    note = "Hinted solve: +50";
+  } else {
+    const bonus = S.streak === 0 ? 0 : (S.streak === 1 ? 10 : 20);
+    gained = base + bonus; S.streak++; S.solved++;
+    note = "Solved: +" + base + (bonus ? " + " + bonus + " streak" : "");
+  }
+  S.score += gained;
+  $("hud-score").textContent = String(S.score);
+  $("hud-streak").textContent = String(S.streak);
+  S.results.push({ label: "Job " + (jobIdx + 1) + " · " + job.name + " #" + (S.order[S.pos].idx + 1),
+                   gained: gained, hinted: S.hinted, skipped: false });
+  setFeedback(note + " — total " + S.score + ".", "ok");
+  $("btn-submit").disabled = true;
+  $("btn-hint").disabled = true;
+  $("btn-skip").disabled = true;
+  S.pos++;
+  const nextBtn = $("btn-next");
+  nextBtn.textContent = S.pos >= S.order.length ? "See results" : "Next puzzle";
+  show(nextBtn);
+}
+function showResults(){
+  hide($("screen-play"));
+  $("res-score").textContent = String(S.score);
+  $("res-runkey").textContent = String(S.key);
+  const list = $("res-breakdown");
+  list.innerHTML = "";
+  S.results.forEach(function(x){
+    const li = el("li", null, "res-row");
+    li.appendChild(el("span", x.label, "res-label"));
+    li.appendChild(el("span", x.skipped ? "Skipped · 0" : (x.hinted ? "Hinted · +50" : "Solved · +" + x.gained), "res-points"));
+    list.appendChild(li);
+  });
+  $("res-summary").textContent = "Solved unaided " + S.solved + " of 12 · Hints " + S.hints + " · Skips " + S.skips + " · Perfect run is 1650.";
+  if (S.score === 1650){ $("res-perfect").textContent = "Perfect run! Every puzzle solved unaided."; show($("res-perfect")); }
+  else hide($("res-perfect"));
+  show($("screen-results"));
+}
+
+/* ---------- wiring ---------- */
+$("btn-start").addEventListener("click", function(){ startRun(runKey, true); });
+$("btn-submit").addEventListener("click", onSubmit);
+$("btn-hint").addEventListener("click", onHint);
+$("btn-skip").addEventListener("click", onSkip);
+$("btn-next").addEventListener("click", function(){
+  hide($("btn-next"));
+  $("btn-submit").disabled = false;
+  if (S.mode === "tutorial"){ S.pos = 0; showNextPuzzle(); }
+  else showNextPuzzle();
+});
+$("btn-again").addEventListener("click", function(){
+  const nextKey = S.key + 1;
+  try { window.localStorage.setItem("letterHeistRunKey", String(nextKey)); } catch (e) { /* ignore */ }
+  startRun(nextKey, false);
+});
+$("btn-help").addEventListener("click", function(){
+  const p = $("help-panel");
+  p.hidden = !p.hidden;
+});
+$("btn-help-close").addEventListener("click", function(){ hide($("help-panel")); });
+$("btn-example").addEventListener("click", function(){
+  const t = $("example-text");
+  t.hidden = !t.hidden;
+  $("btn-example").textContent = t.hidden ? "Show example" : "Hide example";
+});
+</script>
+</body>
+</html>
